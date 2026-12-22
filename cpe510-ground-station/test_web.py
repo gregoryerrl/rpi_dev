@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import unittest
@@ -10,37 +11,37 @@ import urllib.request
 import cpe
 import web
 
-CONFIG = {"interface": "eth0", "uplink": "wlan0", "targets": {"cpe": "192.168.0.254", "drone": "192.168.0.3"},
-          "dhcp_pool": ["192.168.0.100", "192.168.0.199"], "keep_days": 60}
+CONFIG = cpe.DEFAULTS
+MAC = "aa:aa:aa:aa:aa:aa"
+SHARED = {"state": "shared", "wifi": "Home", "signal": -50}
 
 
 def link(up, pings, last_seen=None):
     return {"up": up, "recent": pings, "last_seen": last_seen}
 
 
-def state(drone, tower=True, cable=True, at=1000):
-    return {"uptime": at, "cable": cable, "links": {"cpe": link(tower, [[at, .3]], at), "drone": drone}}
+def state(tower=True, cable=True, at=1000, **links):
+    return {"uptime": at, "cable": cable, "links": {"cpe": link(tower, [[at, .3]], at), **links}}
 
 
 class HeadlineTests(unittest.TestCase):
-    def level(self, s, now=1000):
-        drone = s["links"]["drone"]
-        return web.headline(s, web.quality(drone, web.window(drone, 20, now)), now)[:2]
-
     def test_the_most_basic_problem_comes_first(self):
-        steady, gone = link(True, [[999, 5.0], [1000, 6.0]], 1000), link(False, [[1000, None]], 900)
-        self.assertEqual(self.level(state(steady)), ("good", "Everything is working"))
-        self.assertEqual(self.level(state(link(False, [[1000, None]]))), ("idle", "Ready for the drone"))
-        self.assertEqual(self.level(state(gone)), ("bad", "Drone link lost"))
-        self.assertEqual(self.level(state(link(True, [[999, None], [1000, 6.0]], 1000))), ("warn", "The drone link is weak"))
-        self.assertEqual(self.level(state(gone, tower=False)), ("bad", "The CPE510 isn't answering"))
-        self.assertEqual(self.level(state(gone, tower=False, cable=False)), ("bad", "The CPE510 cable is unplugged"))
-        self.assertEqual(self.level(state(steady), now=1100), ("bad", "The monitor has stopped"))
-        self.assertEqual(web.headline(None, "absent", 5)[0], "bad")
+        def level(s, net=SHARED, now=1000):
+            return web.headline(s, net, 2, now)[:2]
+        lost = {"state": "no_wifi", "wifi": None}
+        self.assertEqual(level(state()), ("good", "Everything is working"))
+        self.assertEqual(level(state(), lost), ("warn", "No internet"))
+        self.assertEqual(level(state(), {"state": "conflict", "wifi": "x"}), ("warn", "This Wi-Fi can't be shared"))
+        self.assertEqual(level(state(), {"state": "off", "wifi": "x"}), ("idle", "Internet sharing is off"))
+        self.assertEqual(level(state(tower=False), lost), ("bad", "The CPE510 isn't answering"))
+        self.assertEqual(level(state(tower=False, cable=False)), ("bad", "The CPE510 cable is unplugged"))
+        self.assertEqual(level(state(), now=1100), ("bad", "The monitor has stopped"))
+        self.assertEqual(level(None), ("bad", "The monitor has stopped"))
 
-    def test_history_groups_pings_and_keeps_outages(self):
-        found = web.live_history(link(True, [[987, 10.0], [988, 30.0], [992, None], [993, None], [999, 5.0]]), 1000)
-        self.assertEqual(found, [{"age": 10, "ms": 20.0, "loss": 0}, {"age": 5, "ms": None, "loss": 100}, {"age": 0, "ms": 5.0, "loss": 0}])
+    def test_link_quality(self):
+        for expected, found in (("good", link(True, [[999, 5.0], [1000, 6.0]], 1000)), ("weak", link(True, [[999, None], [1000, 6.0]], 1000)),
+                                ("lost", link(False, [[1000, None]], 900)), ("absent", link(False, [[1000, None]])), ("unknown", {})):
+            self.assertEqual(web.quality(found, web.window(found, 20, 1000)), expected)
 
 
 class FolderTests(unittest.TestCase):
@@ -50,6 +51,7 @@ class FolderTests(unittest.TestCase):
         home = Path(temp.name)
         for target, name, value in ((cpe, "LOGS", home / "logs"), (web, "DEVICES", home / "devices.json"),
                                     (web, "MARKS", home / "logs/range-tests.csv"), (cpe, "STATE", home / "state.json"),
+                                    (cpe, "WATCHED", home / "watched.json"), (web, "ADMIN", str(home / "admin.sock")),
                                     (cpe, "load_config", lambda: CONFIG)):
             patch = mock.patch.object(target, name, value)
             patch.start()
@@ -79,7 +81,7 @@ class DeviceTests(FolderTests):
 class ServerTests(FolderTests):
     def setUp(self):
         super().setUp()
-        cpe.STATE.write_text(json.dumps(state(link(True, [[1000, 8.0]], 1000))))
+        cpe.STATE.write_text(json.dumps(state(**{MAC: link(True, [[1000, 8.0]], 1000)})))
         for name, value in (("uptime", lambda: 1000),):
             patch = mock.patch.object(cpe, name, value)
             patch.start()
@@ -101,21 +103,78 @@ class ServerTests(FolderTests):
             with error:
                 return error.code, error.read()
 
-    def test_status_and_range_mark(self):
-        self.assertEqual(self.ask("/api/mark", {"metres": 300}, X_CPE="1")[0], 200)
+    def test_watch_graph_and_range_mark(self):
+        devices = web.Handler.app.devices
+        devices.seen(MAC, "192.168.0.100", web.time.monotonic())
+        self.assertEqual(self.ask("/api/history?target=" + MAC)[0], 404)
+        self.assertEqual(self.ask("/api/mark", {"target": MAC, "metres": 300}, X_CPE="1")[0], 400)
+        self.assertEqual(self.ask("/api/watch", {"mac": MAC, "on": True}, X_CPE="1")[0], 200)
+        devices.seen(MAC, "192.168.0.107", web.time.monotonic())  # DHCP gave it another address
+        self.assertEqual(cpe.targets(CONFIG)[MAC], ("192.168.0.107", "eth0", "Unnamed device"))
+        self.assertEqual(json.loads(self.ask("/api/history?target=" + MAC)[1])["points"], [{"age": 0, "ms": 8.0, "loss": 0}])
+        self.assertEqual(self.ask("/api/mark", {"target": MAC, "metres": 300}, X_CPE="1")[0], 200)
         found = json.loads(self.ask("/api/status")[1])
-        self.assertEqual((found["title"], found["marks"][0]["metres"], found["marks"][0]["avg_ms"]), ("Everything is working", "300", "8.0"))
+        self.assertEqual((found["marks"][0]["metres"], found["marks"][0]["avg_ms"], found["links"][2]["quality"]), ("300", "8.0", "good"))
         self.assertIn(b"300", self.ask("/logs/range-tests.csv")[1])
+        self.assertEqual(self.ask("/api/watch", {"mac": MAC, "on": False}, X_CPE="1")[0], 200)
+        self.assertNotIn(MAC, cpe.targets(CONFIG))
 
-    def test_points_out_a_pi_at_another_address(self):
-        cpe.STATE.write_text(json.dumps(state(link(False, [[1000, None]]))))
-        web.Handler.app.devices.seen("88:a2:9e:00:00:01", "192.168.0.104", web.time.monotonic())
-        self.assertIn("192.168.0.104", json.loads(self.ask("/api/status")[1])["advice"])
+    def helper(self, reply):
+        """Stand in for admin.py and collect what it's asked."""
+        asked = []
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(web.ADMIN)
+        server.listen()
+        self.addCleanup(server.close)
+
+        def run():
+            while True:
+                try:
+                    connection = server.accept()[0]
+                except OSError:
+                    return
+                with connection, connection.makefile("rb") as f:
+                    asked.append(json.loads(f.readline()))
+                    connection.sendall(json.dumps(reply).encode() + b"\n")
+        threading.Thread(target=run, daemon=True).start()
+        return asked
+
+    def test_settings_reach_the_helper_and_the_password_is_never_logged(self):
+        asked = self.helper({"ok": True, "job": {"busy": False, "text": "Connected to Cafe."}})
+        with mock.patch.object(web.time, "sleep"), mock.patch.object(cpe, "event") as event:
+            self.assertEqual(self.ask("/api/wifi/join", {"id": b"Cafe".hex(), "password": "secret-pass", "pin": "2468"}, X_CPE="1")[0], 200)
+            for _ in range(200):
+                if event.call_count == 2:
+                    break
+                threading.Event().wait(.01)
+        self.assertEqual(asked[0], {"do": "join", "id": b"Cafe".hex(), "password": "secret-pass", "hidden": False, "pin": "2468"})
+        self.assertEqual([c.args[0] for c in event.call_args_list],
+                         ["127.0.0.1 asked to switch the internet Wi-Fi to Cafe", "Connected to Cafe."])
+
+    def test_a_wrong_pin_is_logged_without_the_pin(self):
+        self.helper({"ok": False, "pin": True, "text": "That PIN is wrong."})
+        with mock.patch.object(cpe, "event") as event:
+            self.assertTrue(json.loads(self.ask("/api/sharing", {"on": False}, X_CPE="1")[1])["pin"])
+            event.assert_not_called()
+            self.ask("/api/sharing", {"on": False, "pin": "1111"}, X_CPE="1")
+        event.assert_called_once_with("127.0.0.1 entered a wrong PIN")
+
+    def test_a_refusal_is_shown(self):
+        self.helper({"ok": False, "text": "Enter the Wi-Fi password."})
+        code, body = self.ask("/api/wifi/join", {"id": "41"}, X_CPE="1")
+        self.assertEqual((code, json.loads(body)["text"]), (409, "Enter the Wi-Fi password."))
 
     def test_refuses_other_sites_bad_input_and_other_files(self):
-        self.assertEqual(self.ask("/api/mark", {"metres": 300})[0], 403)
-        self.assertEqual(self.ask("/api/mark", {"metres": -1}, X_CPE="1")[0], 400)
-        self.assertEqual(self.ask("/api/mark", {"metres": "far"}, X_CPE="1")[0], 400)
+        asked = self.helper({"ok": True})
+        for path, data in (("/api/mark", {"target": MAC, "metres": 300}), ("/api/power", {"do": "shutdown"}), ("/api/sharing", {"on": False})):
+            self.assertEqual(self.ask(path, data)[0], 403, path)
+            self.assertEqual(self.ask(path, data, X_CPE="1", Host="evil.example")[0], 403, path)
+        for path, data in (("/api/power", {"do": "format"}), ("/api/other", {})):
+            self.assertEqual(self.ask(path, data or {"x": 1}, X_CPE="1")[0], 404, path)
+        self.assertEqual(self.ask("/api/wifi/join", {}, X_CPE="1")[0], 403)
+        self.assertEqual(self.ask("/api/wifi/join", ["x"], X_CPE="1")[0], 400)
+        self.assertEqual(asked, [])
+        self.assertEqual(self.ask("/api/mark", {"target": "cpe", "metres": 5}, X_CPE="1")[0], 400)
         self.assertEqual(self.ask("/api/status", Host="evil.example")[0], 403)
         for path in ("/logs/../config.json", "/logs/events.log", "/config.json", "/api/history?target=other"):
             self.assertEqual(self.ask(path)[0], 404, path)

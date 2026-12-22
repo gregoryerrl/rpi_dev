@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drone link</title>
+<title>CPE510</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -37,6 +37,7 @@ p { margin: 4px 0 0; }
 .figures strong { display: block; white-space: nowrap; font-size: 1.9rem; line-height: 1.15; font-weight: 600; }
 button, .button, input { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 9px 13px; min-height: 44px; }
+button { white-space: nowrap; }
 button, .button { cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 button:hover, .button:hover { border-color: var(--muted); }
 button[aria-pressed=true] { background: var(--text); color: var(--surface); border-color: var(--text); }
@@ -44,6 +45,9 @@ button[aria-pressed=true] { background: var(--text); color: var(--surface); bord
 :focus-visible { outline: 3px solid var(--series); outline-offset: 2px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #metres { width: 7.5rem; }
+button:disabled { opacity: .5; cursor: default; }
+.note { margin-top: 10px; }
+#wifi form { width: 100%; } #wifi .row { justify-content: flex-end; } #wifi form.row { justify-content: flex-start; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
 li:first-child { border-top: 0; }
@@ -63,6 +67,8 @@ details { margin-top: 8px; } summary { cursor: pointer; padding: 6px 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 10px 0 0; } dt { color: var(--muted); } dd { margin: 0; }
 [hidden] { display: none !important; }
+dialog { background: var(--surface); color: var(--text); border: 1px solid var(--muted); border-radius: 12px; padding: 20px; max-width: min(420px, calc(100vw - 32px)); }
+dialog::backdrop { background: #0009; }
 @media (max-width: 700px) { .pair { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 </head>
@@ -73,50 +79,64 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 10px
 
   <div class="tiles">
     <div id="t-net"><small>Internet</small><b></b><small></small></div>
-    <div id="t-pi"><small>Ground Pi</small><b></b><small></small></div>
     <div id="t-cpe"><small>CPE510</small><b></b><small></small></div>
-    <div id="t-drone"><small>Drone</small><b></b><small></small></div>
+    <div id="t-dev"><small>Devices</small><b></b><small></small></div>
+    <div id="t-pi"><small>Pi</small><b></b><small></small></div>
   </div>
 
   <section>
-    <div class="head"><h2 id="link-title">Drone link</h2>
-      <div class="row">
-        <button data-target="drone" aria-pressed="true">Drone</button><button data-target="cpe" aria-pressed="false">CPE510</button>
-        <button data-span="live" aria-pressed="true">15 minutes</button><button data-span="day" aria-pressed="false">24 hours</button>
-      </div></div>
-    <div class="figures"><div><strong id="delay">–</strong><small>Delay</small></div>
-      <div><strong id="loss">–</strong><small>Lost replies, last 20 seconds</small></div></div>
-    <div id="chart"></div>
-    <details id="as-table"><summary>Show as a table</summary><div class="scroll"></div></details>
-    <p id="open-page" hidden><a class="button primary" target="_blank" rel="noopener">Open drone page</a></p>
+    <div class="head"><h2>Internet Wi-Fi</h2><button id="scan">Scan again</button></div>
+    <p class="muted">The Wi-Fi this Pi gets its internet from. Everyone on the CPE510 shares it.</p>
+    <p id="wifi-note" class="note" role="status" hidden></p>
+    <ul id="wifi"><li class="muted">Looking for networks…</li></ul>
+    <details id="other"><summary>Join a hidden network</summary>
+      <form id="hidden-form" class="row">
+        <input id="hidden-name" maxlength="32" placeholder="Network name" aria-label="Network name" autocomplete="off" autocapitalize="off">
+        <input id="hidden-pass" type="password" maxlength="64" placeholder="Password" aria-label="Password" autocomplete="off">
+        <button class="primary">Connect</button></form></details>
   </section>
 
   <section>
-    <h2>Range test</h2>
-    <p class="muted">Hold the drone's Pi at a distance for 20 seconds, then tap the distance to save the result.</p>
-    <form id="mark" class="row" style="margin-top:12px">
-      <button type="button" data-metres="100">100 m</button><button type="button" data-metres="200">200 m</button>
-      <button type="button" data-metres="300">300 m</button><button type="button" data-metres="400">400 m</button>
-      <button type="button" data-metres="500">500 m</button>
-      <input id="metres" type="number" min="0" max="20000" step="1" inputmode="numeric" placeholder="Metres" aria-label="Other distance in metres">
-      <button>Save</button>
-    </form>
-    <p id="mark-note" class="muted" role="status"></p>
-    <div id="marks" class="scroll"></div>
+    <div class="head"><h2>Connection quality</h2>
+      <div class="row"><button data-span="live" aria-pressed="true">15 minutes</button><button data-span="day" aria-pressed="false">24 hours</button></div></div>
+    <div class="row" id="targets"></div>
+    <div class="figures" style="margin-top:14px"><div><strong id="delay">–</strong><small>Delay</small></div>
+      <div><strong id="loss">–</strong><small>Lost replies, last 20 seconds</small></div></div>
+    <div id="chart"></div>
+    <details id="as-table"><summary>Show as a table</summary><div class="scroll"></div></details>
+    <details id="range" hidden><summary>Range test</summary>
+      <p class="muted" id="range-help"></p>
+      <form id="mark" class="row" style="margin-top:12px">
+        <button type="button" data-metres="100">100 m</button><button type="button" data-metres="200">200 m</button>
+        <button type="button" data-metres="300">300 m</button><button type="button" data-metres="400">400 m</button>
+        <button type="button" data-metres="500">500 m</button>
+        <input id="metres" type="number" min="0" max="20000" step="1" inputmode="numeric" placeholder="Metres" aria-label="Other distance in metres">
+        <button>Save</button>
+      </form>
+      <p id="mark-note" class="muted" role="status"></p>
+      <div id="marks" class="scroll"></div>
+      <p><a class="button" href="/logs/range-tests.csv" id="get-marks">Download results</a></p>
+    </details>
   </section>
 
   <div class="pair">
-    <section><h2 id="device-title">Connected devices</h2><ul id="devices"></ul></section>
+    <section><h2>Connected devices</h2><p class="muted">Graph a device to track its connection.</p><ul id="devices"></ul></section>
     <section><h2>What happened</h2><ul id="events" class="scroll"></ul></section>
   </div>
 
   <section>
-    <h2>Ground Pi</h2>
+    <h2 id="pi-title">This Pi</h2>
     <dl id="pi"></dl>
-    <p class="row" style="margin-top:14px"><a class="button" id="pharos" target="_blank" rel="noopener">CPE510 settings</a>
-      <a class="button" href="/logs/range-tests.csv" id="get-marks">Download range tests</a></p>
+    <p class="row" style="margin-top:14px"><button id="sharing" disabled>Internet sharing</button>
+      <button id="restart">Restart</button><button id="shutdown">Shut down</button>
+      <a class="button" id="pharos" target="_blank" rel="noopener">CPE510 settings</a></p>
+    <p id="pi-note" class="note" role="status" hidden></p>
     <p class="muted" id="address"></p>
   </section>
+  <dialog id="pin"><form method="dialog"><h2>Enter the PIN</h2><p id="pin-text"></p>
+    <p><input id="pin-code" type="password" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="PIN"></p>
+    <p class="row" style="margin-top:16px"><button type="button" id="pin-no">Cancel</button><button class="primary" value="yes">Continue</button></p></form></dialog>
+  <dialog id="ask"><h2></h2><p></p><p class="row" style="margin-top:16px"><button id="ask-no">Cancel</button><button id="ask-yes" class="primary"></button></p></dialog>
 </main>
 <script>
 "use strict";
@@ -128,7 +148,7 @@ const ICONS = {
   bad: ["--bad", "M12 2a10 10 0 100 20 10 10 0 000-20zm4.9 13.2l-1.7 1.7L12 13.7l-3.2 3.2-1.7-1.7 3.2-3.2-3.2-3.2 1.7-1.7 3.2 3.2 3.2-3.2 1.7 1.7-3.2 3.2z"],
   idle: ["--idle", "M12 2a10 10 0 100 20 10 10 0 000-20zm0 3a7 7 0 110 14 7 7 0 010-14z"],
 };
-let status = null, points = null, target = "drone", span = "live", missed = 0;
+let status = null, points = null, target = "cpe", span = "live", missed = 0;
 
 function el(tag, text, attrs = {}) {
   const e = document.createElement(tag);
@@ -165,25 +185,36 @@ function banner(level, title, advice) {
 
 function showStatus() {
   const s = status, net = s.station.internet, pi = s.station.pi;
-  banner(s.level, s.title, s.advice);
-  document.title = s.title + " · Drone link";
-  const netText = {shared: ["good", "Online"], no_internet: ["warn", "No internet"], no_wifi: ["idle", "Offline"],
+  if (!joining) banner(s.level, s.title, s.advice);
+  document.title = `${s.title} · ${s.host}`;
+  const netText = {shared: ["good", "Online"], no_internet: ["warn", "No internet"], no_wifi: ["warn", "No Wi-Fi"],
                    conflict: ["warn", "Can't share"], off: ["idle", "Sharing off"]};
-  if (net) tile("#t-net", ...netText[net.state], net.state === "conflict" ? "That Wi-Fi uses the CPE's addresses"
-    : net.state === "no_wifi" ? "The drone link still works" : [net.wifi, signal(net.signal)].filter(Boolean).join(", "));
+  if (net) tile("#t-net", ...netText[net.state], net.state === "no_wifi" ? "Choose one below" : [net.wifi, signal(net.signal)].filter(Boolean).join(", "));
   else tile("#t-net", "idle", "Checking", "");
+  tile("#t-cpe", s.cpe.up ? "good" : "bad", s.cpe.up ? "Working" : "No answer", s.cpe.cable ? "Cable connected" : "Cable unplugged");
+  tile("#t-dev", s.devices.length ? "good" : "idle", `${s.devices.length} connected`, "");
   const powerBad = pi && (pi.power === "low" || pi.power === "hot" || pi.temp >= 80);
   tile("#t-pi", powerBad ? "warn" : "good", powerBad ? (pi.power === "low" ? "Low power" : "Hot") : "Working", `On for ${s.uptime}`);
-  tile("#t-cpe", s.cpe.up ? "good" : "bad", s.cpe.up ? "Working" : "No answer", s.cpe.cable ? "Cable connected" : "Cable unplugged");
-  const q = {good: ["good", "Good link"], weak: ["warn", "Weak link"], lost: ["bad", "Lost"], absent: ["idle", "Not connected"], unknown: ["idle", "Unknown"]}[s.drone.quality];
-  tile("#t-drone", ...q, s.drone.quality === "lost" ? `Seen ${s.drone.last_seen} ago` : s.drone.ip);
-  const f = s[target], quiet = target === "drone" && s.drone.quality === "absent";
-  $("#delay").textContent = ms(f.ms);
-  $("#loss").textContent = quiet ? "–" : pct(f.loss);
-  $("#open-page").hidden = !s.drone.page;
-  if (s.drone.page) $("#open-page a").href = s.drone.page;
+  $("#t-pi small").textContent = $("#pi-title").textContent = s.host;
 
-  $("#device-title").textContent = `Connected devices (${s.devices.length})`;
+  if (!s.links.some(l => l.id === target)) { target = "cpe"; refreshChart(true); }
+  const ids = s.links.map(l => l.id + l.name).join();
+  if ($("#targets").dataset.ids !== ids) {
+    $("#targets").dataset.ids = ids;
+    $("#targets").replaceChildren(...s.links.map(l => {
+      const b = el("button", l.name);
+      b.dataset.target = l.id;
+      b.onclick = () => { target = l.id; $("#mark-note").textContent = ""; showStatus(); refreshChart(true); };
+      return b;
+    }));
+  }
+  for (const b of $("#targets").children) b.setAttribute("aria-pressed", b.dataset.target === target);
+  const f = s.links.find(l => l.id === target);
+  $("#delay").textContent = ms(f.ms);
+  $("#loss").textContent = f.quality === "absent" ? "–" : pct(f.loss);
+  $("#range").hidden = target === "cpe" || target === "internet";
+  $("#range-help").textContent = `Keep ${f.name} at a distance for 20 seconds, then tap the distance to save the result.`;
+
   if (!$("#devices input")) $("#devices").replaceChildren(...(s.devices.length ? s.devices.map(device)
     : [el("li", "None yet. Devices appear within about 20 seconds.", {class: "muted"})]));
   $("#events").replaceChildren(...(s.events.length ? s.events.map(e => {
@@ -191,25 +222,122 @@ function showStatus() {
     li.append(t, el("div", e.text));
     return li;
   }) : [el("li", "Nothing yet.", {class: "muted"})]));
-  $("#marks").replaceChildren(...(s.marks.length ? [table(["Distance", "Lost", "Delay", "Time"], s.marks.map(m =>
-    [`${m.metres} m`, m.loss_pct === "" ? "–" : `${m.loss_pct}%`, m.avg_ms === "" ? "No reply" : ms(+m.avg_ms), m.time.slice(5, 16)]))] : []));
+  $("#marks").replaceChildren(...(s.marks.length ? [table(["Device", "Distance", "Lost", "Delay", "Time"], s.marks.map(m =>
+    [m.device, `${m.metres} m`, m.loss_pct === "" ? "–" : `${m.loss_pct}%`, m.avg_ms === "" ? "No reply" : ms(+m.avg_ms), m.time.slice(5, 16)]))] : []));
   $("#get-marks").hidden = !s.marks.length;
 
   const rows = [];
   if (pi) {
     rows.push(["Temperature", `${pi.temp} °C`], ["Processor", `${pi.cpu}% busy`], ["Memory", `${pi.memory}% used`], ["Free storage", `${pi.disk_free_gb} GB`],
       ["Power", {low: "Too low. Use the official 5 V 5 A supply.", hot: "Slowed down to cool off", was_low: "Fine now, but it dropped too low earlier", ok: "Good", unknown: "Unknown"}[pi.power]],
-      ["Traffic through the Pi", `${s.station.traffic.down} Mbps down, ${s.station.traffic.up} Mbps up`]);
+      ["Internet use", `${s.station.traffic.down} Mbps down, ${s.station.traffic.up} Mbps up`]);
   }
   rows.push(["Clock", s.clock_ok ? "Correct" : "Not set. Times may be wrong until the Pi gets internet."]);
   $("#pi").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  $("#sharing").disabled = !net;
+  $("#sharing").textContent = net && net.state === "off" ? "Turn internet sharing on" : "Turn internet sharing off";
   $("#pharos").href = `https://${s.cpe.ip}`;
-  $("#address").textContent = `This page: ${s.address} or http://192.168.0.10, from any device on this Wi-Fi.`;
+  $("#address").textContent = `This page: http://${s.host}.local${s.address ? ` or http://${s.address}` : ""}, from any device on the CPE510.`;
+}
+
+function note(id, text) { $(id).textContent = text; $(id).hidden = !text; }
+function ask(title, text, yes) {
+  const d = $("#ask");
+  d.querySelector("h2").textContent = title; d.querySelector("p").textContent = text; $("#ask-yes").textContent = yes;
+  return new Promise(done => {
+    d.onclose = () => done(d.returnValue === "yes");
+    $("#ask-yes").onclick = () => d.close("yes"); $("#ask-no").onclick = () => d.close("no");
+    d.returnValue = ""; d.showModal();
+  });
+}
+
+let networks = null, joining = false, openId = null, failedId = null;
+async function loadWifi(scan) {
+  if (joining || openId) return;
+  $("#scan").disabled = true;
+  if (scan) $("#scan").textContent = "Scanning…";
+  try {
+    const found = await get("/api/wifi" + (scan ? "?scan" : ""), 35000);
+    if (found.job.busy) follow(null); else if (found.networks && !openId) { networks = found.networks; showWifi(); }
+  } catch { if (!networks) $("#wifi").replaceChildren(el("li", "Couldn't list the networks. Try Scan again.", {class: "muted"})); }
+  $("#scan").disabled = false; $("#scan").textContent = "Scan again";
+}
+function showWifi() {
+  const shown = networks.filter(n => n.signal != null || n.saved);
+  $("#wifi").replaceChildren(...(shown.length ? shown.map(network) : [el("li", "No networks found.", {class: "muted"})]));
+}
+const bars = v => v >= 70 ? "Strong signal" : v >= 45 ? "Fair signal" : "Weak signal";
+function network(n) {
+  const li = el("li"), info = el("div"), actions = el("div", null, {class: "row", style: "flex:none;max-width:60%"});
+  info.append(el("span", n.name), el("small", [n.current ? "Connected" : n.saved ? "Saved" : null, n.signal != null ? bars(n.signal) : n.current ? null : "Out of range",
+    n.security === "open" ? "No password" : null].filter(Boolean).join(" · ")));
+  const form = () => {
+    openId = n.id;
+    const f = el("form", null, {class: "row"}), pass = el("input", null, {type: "password", maxlength: 64, autocomplete: "off", placeholder: `Password for ${n.name}`, "aria-label": `Password for ${n.name}`});
+    const cancel = el("button", "Cancel", {type: "button"});
+    cancel.onclick = () => { openId = null; showWifi(); };
+    f.append(pass, el("button", "Connect", {class: "primary"}), cancel);
+    f.onsubmit = e => { e.preventDefault(); if (pass.value) join(n.id, n.name, pass.value, false); else pass.focus(); };
+    li.replaceChildren(f); pass.focus();
+  };
+  if (!n.current && n.signal != null) {
+    const b = el("button", "Connect", {"aria-label": `Connect to ${n.name}`});
+    b.disabled = joining;
+    b.onclick = async () => {
+      if (n.security !== "open" && (!n.saved || failedId === n.id)) return form();
+      if (await ask(`Switch to ${n.name}?`, "Internet stops for up to a minute. This page and the CPE510 keep working.", "Switch")) join(n.id, n.name, "", false);
+    };
+    actions.append(b);
+  }
+  if (n.saved && n.removable && !n.current) {
+    const b = el("button", "Forget", {"aria-label": `Forget ${n.name}`});
+    b.disabled = joining;
+    b.onclick = async () => {
+      if (!await ask(`Forget ${n.name}?`, "You'll need its password to use it again.", "Forget")) return;
+      const r = await change("/api/wifi/forget", {id: n.id});
+      note("#wifi-note", r.ok ? `Removed ${n.name}.` : r.text);
+      loadWifi();
+    };
+    actions.append(b);
+  }
+  li.append(info, actions);
+  return li;
+}
+async function join(id, name, password, hidden) {
+  const r = await change("/api/wifi/join", {id, password, hidden});
+  if (!r.ok) return note("#wifi-note", r.text);
+  openId = null;
+  follow(id);
+}
+async function follow(id) {
+  if (joining) return;
+  joining = true;
+  if (networks) showWifi();
+  $("#scan").disabled = true;
+  let job = {busy: true, text: "Switching Wi-Fi…"};
+  for (let i = 0; job.busy && i < 90; i++) {
+    note("#wifi-note", job.text);
+    banner("idle", "Switching Wi-Fi", "Internet will be back in up to a minute.");
+    await new Promise(r => setTimeout(r, 1500));
+    try { job = (await get("/api/job")).job; } catch { /* keep trying */ }
+  }
+  joining = false;
+  failedId = job.ok ? null : id;
+  note("#wifi-note", job.busy ? "Still switching. Check again in a minute." : job.text);
+  $("#scan").disabled = false;
+  refresh(); loadWifi();
 }
 
 function device(d) {
   const li = el("li"), info = el("div"), b = el("button", "Rename", {"aria-label": `Rename ${d.name}`});
-  info.append(el("span", d.name + (d.you ? " (this device)" : "")), el("small", [d.ip, d.kind !== d.name && d.kind].filter(Boolean).join(" · ")));
+  const link = status.links.find(l => l.id === d.mac), g = el("button", d.watched ? "Stop" : "Graph", {"aria-label": `${d.watched ? "Stop graphing" : "Graph"} ${d.name}`});
+  const quality = link && {good: `Good link, ${ms(link.ms)}`, weak: `Weak link, ${pct(link.loss)} lost`, lost: "Not answering", absent: "Doesn't answer pings", unknown: "Checking"}[link.quality];
+  info.append(el("span", d.name + (d.you ? " (this device)" : "")), el("small", [d.ip, d.kind !== d.name && d.kind, quality].filter(Boolean).join(" · ")));
+  g.onclick = async () => {
+    g.disabled = true;
+    if (await post("/api/watch", {mac: d.mac, on: !d.watched})) { if (!d.watched) target = d.mac; await refresh(); refreshChart(true); }
+    else { g.disabled = false; g.textContent = "4 at most"; }
+  };
   b.onclick = () => {
     const form = el("form", null, {class: "row"}), input = el("input", null, {maxlength: 40, "aria-label": "Device name"});
     input.value = d.name;
@@ -225,7 +353,9 @@ function device(d) {
     li.replaceChildren(form);
     input.select();
   };
-  li.append(info, b);
+  const both = el("div", null, {class: "row", style: "flex:none"});
+  both.append(g, b);
+  li.append(info, both);
   return li;
 }
 
@@ -242,11 +372,9 @@ const ago = age => age < 5 ? "Now" : age < 120 ? `${age} seconds ago` : age < 72
 
 function draw() {
   const box = $("#chart"), data = points?.points ?? [], heard = data.some(p => p.ms != null);
-  $("#link-title").textContent = target === "drone" ? "Drone link" : "CPE510 cable link";
   $("#as-table").hidden = !heard;
   if (!heard) {
-    box.replaceChildren(el("p", target === "drone" ? `No replies from the drone ${span === "live" ? "in the last 15 minutes" : "today"}. The graph starts when it connects.`
-      : "No replies recorded yet.", {class: "muted"}));
+    box.replaceChildren(el("p", `No replies in the last ${span === "live" ? "15 minutes" : "24 hours"}. The graph starts when it answers.`, {class: "muted"}));
     return;
   }
   const W = Math.max(280, box.clientWidth), L = 46, R = 8, A = 24, H1 = 120, B = A + H1 + 40, H2 = 56, H = B + H2 + 24;
@@ -308,8 +436,8 @@ function fillTable() {
   $("#as-table div").replaceChildren(table(["When", "Delay", "Lost"], [...(points?.points ?? [])].reverse().map(p => [ago(p.age), p.ms == null ? "No reply" : ms(p.ms), pct(p.loss)])));
 }
 
-async function get(url) {
-  const r = await fetch(url, {signal: AbortSignal.timeout(5000), cache: "no-store"});
+async function get(url, wait = 5000) {
+  const r = await fetch(url, {signal: AbortSignal.timeout(wait), cache: "no-store"});
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
@@ -318,19 +446,45 @@ async function post(url, body) {
     return (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "X-CPE": "1"}, body: JSON.stringify(body), signal: AbortSignal.timeout(5000)})).ok;
   } catch { return false; }
 }
+let pin = "";  // kept only while this page is open
+function askPin(text) {
+  const d = $("#pin"), code = $("#pin-code");
+  $("#pin-text").textContent = text;
+  code.value = "";
+  return new Promise(done => {
+    d.onclose = () => { done(d.returnValue === "yes" ? code.value.trim() : ""); code.value = ""; };
+    $("#pin-no").onclick = () => d.close("no");
+    d.returnValue = ""; d.showModal(); code.focus();
+  });
+}
+async function change(url, body) {
+  for (;;) {
+    const r = await send(url, {...body, pin});
+    if (!r.pin) return r;
+    pin = await askPin(r.text);
+    if (!pin) return {ok: false, text: "Cancelled. Nothing was changed."};
+  }
+}
+async function send(url, body) {
+  try {
+    const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "X-CPE": "1"}, body: JSON.stringify(body), signal: AbortSignal.timeout(45000)});
+    const found = await r.json();
+    return {ok: found.ok === true, pin: found.pin === true, text: found.text || "Couldn't do that. Try again."};
+  } catch { return {ok: false, text: "The Pi didn't answer. Try again."}; }
+}
 async function refresh() {
   try {
     status = await get("/api/status");
     missed = 0;
     showStatus();
   } catch (e) {
-    if (++missed >= 2) banner("bad", "This page lost the ground Pi", "Check that you're still on the drone Wi-Fi and the Pi is on. It will reconnect by itself.");
+    if (++missed >= 2) banner("bad", "This page lost the Pi", "Check that you're still on the CPE510's Wi-Fi and the Pi is on. It will reconnect by itself.");
   }
 }
 async function refreshChart(force) {
   const key = target + span;
   try {
-    const found = await get(`/api/history?target=${target}&span=${span}`);
+    const found = await get(`/api/history?target=${encodeURIComponent(target)}&span=${span}`);
     if (key === target + span) { points = found; if (force || !$("#tip") || $("#tip").hidden) draw(); }
   } catch { /* the banner already reports a lost connection */ }
 }
@@ -338,14 +492,36 @@ function loop(job, wait) {
   const step = async () => { if (!document.hidden) await job(); setTimeout(step, wait); };
   step();
 }
-for (const kind of ["target", "span"]) for (const b of document.querySelectorAll(`[data-${kind}]`)) b.onclick = () => {
-  if (kind === "target") target = b.dataset.target; else span = b.dataset.span;
-  for (const o of document.querySelectorAll(`[data-${kind}]`)) o.setAttribute("aria-pressed", o === b);
-  if (status) showStatus();
+for (const b of document.querySelectorAll("[data-span]")) b.onclick = () => {
+  span = b.dataset.span;
+  for (const o of document.querySelectorAll("[data-span]")) o.setAttribute("aria-pressed", o === b);
   refreshChart(true);
 };
+$("#scan").onclick = () => { openId = null; note("#wifi-note", ""); loadWifi(true); };
+$("#hidden-form").onsubmit = e => {
+  e.preventDefault();
+  const name = $("#hidden-name").value, id = [...new TextEncoder().encode(name)].map(b => b.toString(16).padStart(2, "0")).join("");
+  if (!name) return $("#hidden-name").focus();
+  join(id, name, $("#hidden-pass").value, true);
+  $("#hidden-name").value = $("#hidden-pass").value = "";
+  $("#other").open = false;
+};
+$("#sharing").onclick = async () => {
+  const on = status.station.internet.state === "off";
+  if (!on && !await ask("Turn internet sharing off?", "Devices on the CPE510 lose internet, including this one. They can still open this page.", "Turn off")) return;
+  const r = await change("/api/sharing", {on});
+  note("#pi-note", r.ok ? `Internet sharing is ${on ? "on" : "off"}.` : r.text);
+};
+for (const [id, title, text, yes, done] of [
+  ["restart", "Restart this Pi?", "Internet and this page stop for about a minute.", "Restart", "Restarting. This page comes back by itself in about a minute."],
+  ["shutdown", "Shut down this Pi?", "Internet and this page stop until someone turns the Pi on by hand.", "Shut down", "Shutting down. Wait for the Pi's light to turn red before unplugging it."]])
+  $("#" + id).onclick = async () => {
+    if (!await ask(title, text, yes)) return;
+    const r = await change("/api/power", {do: id});
+    note("#pi-note", r.ok ? done : r.text);
+  };
 async function save(metres) {
-  const ok = await post("/api/mark", {metres});
+  const ok = await post("/api/mark", {target, metres});
   $("#mark-note").textContent = ok ? `Saved ${metres} m.` : "Couldn't save. Wait a second and try again.";
   if (ok) refresh();
 }
@@ -356,6 +532,8 @@ let width = 0;
 new ResizeObserver(([e]) => { if (points && Math.abs(e.contentRect.width - width) > 1) { width = e.contentRect.width; draw(); } }).observe($("#chart"));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); refreshChart(true); } });
 loop(refresh, 2000);
+loadWifi(true);
+setInterval(() => { if (!document.hidden) loadWifi(); }, 30000);
 loop(() => refreshChart(), 5000);
 </script>
 </body>

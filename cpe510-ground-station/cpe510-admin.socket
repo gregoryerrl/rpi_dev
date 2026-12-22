@@ -1,0 +1,11 @@
+[Unit]
+Description=Settings socket for the CPE510 dashboard
+
+[Socket]
+ListenStream=/run/cpe510-admin.sock
+SocketUser=root
+SocketGroup=cpe510-admin
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

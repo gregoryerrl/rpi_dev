@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Monitor the CPE510 link and show its state. Usage: cpe [status|watch|log [N]]"""
+"""Monitor the CPE510, the internet and any watched devices. Usage: cpe [status|watch|log [N]]"""
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import csv
@@ -15,14 +15,34 @@ import time
 
 HOME = Path(__file__).resolve().parent
 LOGS = HOME / "logs"
+WATCHED = HOME / "watched.json"  # {hardware address: {"ip", "name"}}, written by the dashboard
 STATE = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())) / "cpe510.json"
 DOWN_AFTER = 3  # consecutive missed replies
 HISTORY = 900  # seconds of single pings kept in memory for the dashboard
 FIELDS = ["time", "clock_ok", "uptime_s", "target", "sent", "received", "loss_pct", "avg_ms", "max_ms"]
 
 
+DEFAULTS = {"interface": "eth0", "uplink": "wlan0", "cpe": "192.168.0.254", "internet": "1.1.1.1",
+            "dhcp_pool": ["192.168.0.100", "192.168.0.199"], "keep_days": 60}
+
+
 def load_config():
-    return json.loads((HOME / "config.json").read_text())
+    return {**DEFAULTS, **json.loads((HOME / "config.json").read_text())}
+
+
+def watched():
+    try:
+        return json.loads(WATCHED.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def targets(config):
+    """What to ping, as {key: (address, interface, label)}."""
+    found = {"cpe": (config["cpe"], config["interface"], "CPE510"),
+             "internet": (config["internet"], config["uplink"], "Internet")}
+    found.update((mac, (d["ip"], config["interface"], d["name"])) for mac, d in watched().items())
+    return found
 
 
 def ping(ip, interface, wait=1):
@@ -104,6 +124,10 @@ def event(text):
     print(text, flush=True)
 
 
+CHANGES = {("cpe", "up"): "CPE510 connected", ("cpe", "down"): "CPE510 stopped answering",
+           ("internet", "up"): "Internet is working", ("internet", "down"): "Internet stopped working"}
+
+
 def write_minute(links, keep_days):
     LOGS.mkdir(exist_ok=True)
     path = LOGS / f"link-{datetime.now():%Y-%m-%d}.csv"
@@ -113,8 +137,8 @@ def write_minute(links, keep_days):
         if new:
             out.writeheader()
         for name, link in links.items():
-            # An absent drone would otherwise fill the card with 100% loss rows.
-            if link.times or link.up or name == "cpe":
+            # An absent device would otherwise fill the card with 100% loss rows.
+            if link.sent and (link.times or link.up or name == "cpe"):
                 out.writerow({"time": now(), "clock_ok": int(clock_ok()), "uptime_s": uptime(),
                               "target": name, **link.summary()})
             link.reset()
@@ -125,23 +149,26 @@ def write_minute(links, keep_days):
 
 def monitor():
     config = load_config()
-    interface, targets = config["interface"], config["targets"]
-    links = {name: Link() for name in targets}
-    cable = None
-    event("monitor started")
+    links, cable = {}, None
+    event("Monitor started")
     minute_end = time.monotonic() + 60
-    with ThreadPoolExecutor(len(targets)) as pool:
+    turn = 0
+    with ThreadPoolExecutor(8) as pool:
         while True:
             started = time.monotonic()
-            plugged = cable_ok(interface)
+            plugged = cable_ok(config["interface"])
             if plugged != cable:
                 if cable is not None or not plugged:
-                    event("cable to injector " + ("connected" if plugged else "UNPLUGGED"))
+                    event("Cable to the CPE510 " + ("connected" if plugged else "lost its link"))
                 cable = plugged
-            for name, ms in zip(targets, pool.map(lambda ip: ping(ip, interface), targets.values())):
+            wanted = targets(config)
+            links = {name: links.get(name) or Link() for name in wanted}
+            due = [name for name in wanted if name != "internet" or turn % 3 == 0]
+            for name, ms in zip(due, pool.map(lambda n: ping(*wanted[n][:2]), due)):
                 change = links[name].add(ms, uptime())
                 if change:
-                    event(f"{name} {change}")
+                    event(CHANGES.get((name, change)) or f"{wanted[name][2]} " +
+                          ("is answering" if change == "up" else "stopped answering"))
             temp = STATE.with_suffix(".tmp")
             temp.write_text(json.dumps({"uptime": uptime(), "cable": plugged, "links": {
                 n: {"up": l.up, "ms": l.last_ms, "last_seen": l.last_seen, "recent": list(l.recent)}
@@ -150,19 +177,8 @@ def monitor():
             if time.monotonic() >= minute_end:
                 write_minute(links, config["keep_days"])
                 minute_end = time.monotonic() + 60
+            turn += 1
             time.sleep(max(0, 1 - (time.monotonic() - started)))
-
-
-def devices(config):
-    """Addresses in the DHCP pool that answer ping or ARP."""
-    first, last = (int(ipaddress.ip_address(a)) for a in config["dhcp_pool"])
-    pool = [str(ipaddress.ip_address(n)) for n in range(first, last + 1)]
-    with ThreadPoolExecutor(50) as workers:
-        times = dict(zip(pool, workers.map(lambda ip: ping(ip, config["interface"]), pool)))
-    rows = json.loads(subprocess.run(["/usr/sbin/ip", "-j", "neigh", "show", "dev", config["interface"]],
-                                     capture_output=True, text=True).stdout or "[]")
-    arp = {r["dst"] for r in rows if "REACHABLE" in r.get("state", [])}
-    return [(ip, times[ip]) for ip in pool if times[ip] is not None or ip in arp]
 
 
 def networks(interface):
@@ -185,14 +201,14 @@ def uplink(config):
         return "no_wifi", name, signal
     if any(a.overlaps(b) for a in wifi for b in networks(config["interface"])):
         return "conflict", name, signal
-    return "no_internet" if ping("1.1.1.1", device, 2) is None else "shared", name, signal
+    return "no_internet" if ping(config["internet"], device, 2) is None else "shared", name, signal
 
 
 def internet(config):
     state, name, _ = uplink(config)
     return {"off": "not shared (sudo systemctl start cpe510-share)",
             "no_wifi": "Pi has no Wi-Fi connection to share",
-            "conflict": "BLOCKED: this Wi-Fi uses the same 192.168.0.x range as the CPE. Use another Wi-Fi.",
+            "conflict": "CONFLICT: this Wi-Fi uses the same addresses as the CPE510. Choose another Wi-Fi.",
             "no_internet": f"NO INTERNET from {name}", "shared": f"shared from {name}"}[state]
 
 
@@ -205,9 +221,10 @@ def status():
         running = False
     print("Monitor:", "running" if running else "NOT RUNNING (systemctl --user restart cpe510)")
     print("Cable:  ", "connected" if cable_ok(config["interface"]) else "UNPLUGGED")
-    for name, ip in config["targets"].items():
-        ms = ping(ip, config["interface"])
-        print(f"{name.capitalize() + ':':8} {ip:15}", "no reply" if ms is None else f"up, {ms:.1f} ms")
+    for name, (ip, interface, label) in targets(config).items():
+        if name != "internet":
+            ms = ping(ip, interface)
+            print(f"{label + ':':8} {ip:15}", "no reply" if ms is None else f"up, {ms:.1f} ms")
     print("Internet:", internet(config))
     found = devices(config)
     print(f"Other devices on the CPE network: {len(found) or 'none'}")
@@ -219,18 +236,18 @@ def status():
 
 def watch():
     config = load_config()
-    targets = config["targets"]
-    recent = {name: deque(maxlen=20) for name in targets}
+    wanted = targets(config)
+    recent = {name: deque(maxlen=20) for name in wanted}
     print("Loss is over the last 20 pings. Ctrl+C stops.")
     try:
-        with ThreadPoolExecutor(len(targets)) as pool:
+        with ThreadPoolExecutor(len(wanted)) as pool:
             while True:
                 started = time.monotonic()
                 cells = []
-                for name, ms in zip(targets, pool.map(lambda ip: ping(ip, config["interface"]), targets.values())):
+                for name, ms in zip(wanted, pool.map(lambda t: ping(*t[:2]), wanted.values())):
                     recent[name].append(ms)
                     loss = 100 * list(recent[name]).count(None) / len(recent[name])
-                    cells.append(f"{name}: {'no reply' if ms is None else f'{ms:.1f} ms':>9}  loss {loss:3.0f}%")
+                    cells.append(f"{wanted[name][2]}: {'no reply' if ms is None else f'{ms:.1f} ms':>9}  loss {loss:3.0f}%")
                 print(now()[11:], " | ".join(cells), flush=True)
                 time.sleep(max(0, 1 - (time.monotonic() - started)))
     except KeyboardInterrupt:

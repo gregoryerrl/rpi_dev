@@ -1,8 +1,8 @@
 {
   "interface": "eth0",
   "uplink": "wlan0",
-  "targets": {"cpe": "192.168.0.254", "drone": "192.168.0.3"},
+  "cpe": "192.168.0.254",
+  "internet": "1.1.1.1",
   "dhcp_pool": ["192.168.0.100", "192.168.0.199"],
-  "drone_page": "",
   "keep_days": 60
 }

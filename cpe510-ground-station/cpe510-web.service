@@ -1,10 +1,11 @@
 [Unit]
-Description=CPE510 drone link dashboard
-After=network.target user@@UID@.service
-Wants=user@@UID@.service
+Description=CPE510 dashboard
+After=network.target user@@UID@.service cpe510-admin.socket
+Wants=user@@UID@.service cpe510-admin.socket
 
 [Service]
 User=@USER@
+SupplementaryGroups=cpe510-admin
 ExecStart=/usr/bin/python3 -B @HOME@/cpe510/web.py
 Restart=always
 RestartSec=5

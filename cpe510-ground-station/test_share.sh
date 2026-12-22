@@ -25,5 +25,5 @@ check "client reaches the Pi" yes cl 192.168.0.10
 check "client cannot reach devices on the upstream Wi-Fi" no cl 172.20.5.1
 check "Pi itself still reaches the upstream Wi-Fi" yes rt 172.20.5.1
 $U route add 192.168.0.0/24 via 172.20.5.2
-check "upstream Wi-Fi cannot reach the drone network" no up 192.168.0.100
+check "upstream Wi-Fi cannot reach the CPE's network" no up 192.168.0.100
 exit $fail

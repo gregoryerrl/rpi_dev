@@ -28,12 +28,12 @@ class LinkTests(unittest.TestCase):
 class InternetTests(unittest.TestCase):
     def test_wifi_with_the_same_range_as_the_cpe_is_reported(self):
         same, other = (cpe.ipaddress.ip_network(n) for n in ("192.168.0.0/24", "10.1.2.0/24"))
-        config = {"interface": "eth0", "uplink": "wlan0"}
+        config = cpe.DEFAULTS
         for wifi, blocked in ((same, True), (other, False)):
             with mock.patch.object(cpe, "networks", lambda i: [wifi if i == "wlan0" else same]), \
                  mock.patch.object(cpe, "ping", return_value=5.0), \
                  mock.patch.object(cpe.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="SSID: x")):
-                self.assertEqual("BLOCKED" in cpe.internet(config), blocked)
+                self.assertEqual("CONFLICT" in cpe.internet(config), blocked)
 
 
 class LogTests(unittest.TestCase):
