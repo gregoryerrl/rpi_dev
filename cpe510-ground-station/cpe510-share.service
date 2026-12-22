@@ -1,0 +1,15 @@
+[Unit]
+Description=Share the Pi's Wi-Fi internet with the CPE510 network
+After=network-pre.target
+Before=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/cpe510/share.nft
+ExecStart=/usr/sbin/sysctl -q -w net.ipv4.ip_forward=1
+ExecStop=/usr/sbin/sysctl -q -w net.ipv4.ip_forward=0
+ExecStop=/usr/sbin/nft delete table ip cpe510
+
+[Install]
+WantedBy=multi-user.target

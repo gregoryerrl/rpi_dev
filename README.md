@@ -7,6 +7,7 @@ Use **Use this template → Create a new repository** on GitHub to give a device
 | Tested device | Operating system | Setup |
 | --- | --- | --- |
 | Raspberry Pi 5 Model B | Raspberry Pi OS / Debian Trixie userspace, 64-bit, NetworkManager | [Portable SSH with an open fallback hotspot](raspberry-pi-5/README.md) |
+| Raspberry Pi 5 cabled to a TP-Link CPE510 | Raspberry Pi OS Trixie, 64-bit, NetworkManager | [Drone link monitor and internet sharing](cpe510-ground-station/README.md) |
 
 After connecting over SSH, run `pi-wifi` to see nearby and saved networks or switch the Pi to another network. [Wi-Fi menu instructions](raspberry-pi-5/README.md#move-between-networks)
 

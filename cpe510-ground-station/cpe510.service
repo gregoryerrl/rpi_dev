@@ -1,0 +1,10 @@
+[Unit]
+Description=CPE510 link monitor
+
+[Service]
+ExecStart=/usr/bin/python3 -B %h/cpe510/cpe.py monitor
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

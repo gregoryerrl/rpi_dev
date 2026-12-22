@@ -1,0 +1,18 @@
+# Share the Pi's Wi-Fi internet (wlan0) with the CPE510 network (eth0).
+table ip cpe510
+delete table ip cpe510
+table ip cpe510 {
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        iifname "wlan0" oifname "eth0" ct state established,related accept
+        # Internet only: no access to other devices on whatever Wi-Fi the Pi has joined.
+        iifname "eth0" oifname "wlan0" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject
+        iifname "eth0" oifname "wlan0" ip saddr 192.168.0.0/24 accept
+        iifname "eth0" drop
+        oifname "eth0" drop
+    }
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname "wlan0" ip saddr 192.168.0.0/24 masquerade
+    }
+}
