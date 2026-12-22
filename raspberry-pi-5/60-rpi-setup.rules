@@ -1,9 +1,0 @@
-polkit.addRule(function(action, subject) {
-    var allowed = [
-        "org.freedesktop.NetworkManager.network-control",
-        "org.freedesktop.NetworkManager.wifi.share.open"
-    ];
-    if (subject.user === "rpi-setup" && allowed.indexOf(action.id) !== -1) {
-        return polkit.Result.YES;
-    }
-});
