@@ -1,5 +1,7 @@
 # Raspberry Pi device templates
 
+> **This repository covers several Raspberry Pis.** Each directory targets specific hardware, and a clone on a Pi does not mean that Pi has it. Install only the directories that match the Pi you are on. For example, `raspberry-pi-ai-hat-hailo-8/` is only for a Pi with the AI HAT+ attached.
+
 Use **Use this template → Create a new repository** on GitHub to give a device project its own settings and history. To deploy the defaults, clone this repository directly. Install from the appropriate model directory.
 
 | Tested device | Operating system | Setup |
