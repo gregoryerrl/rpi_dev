@@ -22,6 +22,7 @@ MARKS = cpe.LOGS / "range-tests.csv"
 MARK_FIELDS = ["time", "clock_ok", "uptime_s", "device", "metres", "loss_pct", "avg_ms"]
 ADMIN = "/run/cpe510-admin.sock"
 MAX_WATCHED = 4
+WEAK_SIGNAL = -70  # dBm
 ONLINE_FOR = 60  # seconds a device stays listed after its last answer. Phones sleep.
 PI_PREFIXES = ("2c:cf:67", "d8:3a:dd", "88:a2:9e", "dc:a6:32", "e4:5f:01", "28:cd:c1", "b8:27:eb", "98:fe:54")
 
@@ -53,6 +54,8 @@ def headline(state, net, count, now):
     kind, wifi = (net or {}).get("state"), (net or {}).get("wifi")
     if kind == "no_wifi":
         return "warn", "No internet", "The Pi isn't on a Wi-Fi. Choose one under Internet Wi-Fi. Devices here can still reach each other."
+    if kind == "no_internet" and (net.get("signal") or 0) <= WEAK_SIGNAL:
+        return "warn", "No internet", f"The Pi's signal from {wifi} is weak. Move the Pi closer to that router or choose another Wi-Fi."
     if kind == "no_internet":
         return "warn", "No internet", f"The Pi is on {wifi}, but that Wi-Fi has no internet. Check it or choose another one."
     if kind == "conflict":

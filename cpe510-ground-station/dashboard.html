@@ -174,7 +174,7 @@ function tile(id, level, value, note) {
 }
 const ms = v => v == null ? "–" : v < 10 ? `${v.toFixed(1)} ms` : `${Math.round(v)} ms`;
 const pct = v => v == null ? "–" : `${v}%`;
-function signal(dbm) { return dbm == null ? "" : dbm >= -60 ? "strong signal" : dbm >= -72 ? "fair signal" : "weak signal"; }
+function signal(dbm) { return dbm == null ? "" : dbm >= -60 ? "strong signal" : dbm > -70 ? "fair signal" : "weak signal"; }
 
 function banner(level, title, advice) {
   $("#now").dataset.level = level;

@@ -31,6 +31,8 @@ class HeadlineTests(unittest.TestCase):
         lost = {"state": "no_wifi", "wifi": None}
         self.assertEqual(level(state()), ("good", "Everything is working"))
         self.assertEqual(level(state(), lost), ("warn", "No internet"))
+        for signal, advice in ((-50, "has no internet"), (-72, "signal from Home is weak"), (None, "has no internet")):
+            self.assertIn(advice, web.headline(state(), {"state": "no_internet", "wifi": "Home", "signal": signal}, 2, 1000)[2])
         self.assertEqual(level(state(), {"state": "conflict", "wifi": "x"}), ("warn", "This Wi-Fi can't be shared"))
         self.assertEqual(level(state(), {"state": "off", "wifi": "x"}), ("idle", "Internet sharing is off"))
         self.assertEqual(level(state(tower=False), lost), ("bad", "The CPE510 isn't answering"))
