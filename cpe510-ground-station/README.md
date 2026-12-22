@@ -48,7 +48,15 @@ ssh -N -L 8443:192.168.0.254:443 <pi-user>@<pi-address>
 
 Click **Apply**, then **Save**. Settings that aren't saved can be lost with the power. If the Pi can't see the network on another channel, check `iw phy`. A nearby router's country setting can disable channels 149 to 165.
 
-## Use
+## Dashboard
+
+Open `http://192.168.0.10` from any device on the CPE's network. `http://<pi-hostname>.local` also works on most devices. It shows the drone link, connected devices, internet, recent events and the Pi's health, and it saves range-test results by distance. It works without internet.
+
+There is no login. Anyone with the CPE's Wi-Fi password can view the page, rename devices and save range tests. It can't change any other setting. The server listens only on the cable to the CPE and on the Pi itself, so the Wi-Fi the Pi has joined can't open it. From that Wi-Fi, run `ssh -N -L 8080:localhost:80 <pi-user>@<pi-address>` and open `http://localhost:8080`.
+
+A link counts as weak at 10% loss or 150 ms delay over 20 seconds. To add a button for the drone's own page, set `drone_page` in `~/cpe510/config.json`, for example `http://192.168.0.3:8000`, then run `sudo systemctl restart cpe510-web`.
+
+## Commands
 
 - `cpe` shows the cable, CPE, drone, internet source and connected devices.
 - `cpe watch` prints delay and loss every second for range tests.
@@ -71,4 +79,4 @@ python3 -m unittest -v
 sudo ./test_share.sh
 ```
 
-The second command checks the sharing rules in temporary network namespaces and leaves the real interfaces alone. Run `./install.sh` again to apply changes. It keeps `~/cpe510/config.json` and the logs. Interface names and addresses also appear in `share.nft` and `install.sh`.
+The second command checks the sharing rules in temporary network namespaces and leaves the real interfaces alone. Run `./install.sh` again to apply changes. It keeps `~/cpe510/config.json`, device names and the logs. Interface names and addresses also appear in `share.nft` and `install.sh`.

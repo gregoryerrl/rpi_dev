@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drone link</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f4f4f2; --surface: #ffffff; --line: #e3e3e0; --text: #191919; --muted: #666666;
+  --series: #257de0; --wash: #257de01a; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --idle: #8a8a86;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #101010; --surface: #191919; --line: #333333; --text: #efefef; --muted: #9c9c9c;
+          --series: #338ced; --wash: #338ced1f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+section, .tiles > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+section { padding: 16px; min-width: 0; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; }
+h2 { font-size: 1.05rem; margin: 0; }
+p { margin: 4px 0 0; }
+.muted, small { color: var(--muted); font-size: .9rem; }
+#now { display: flex; gap: 14px; align-items: flex-start; border-left: 8px solid var(--idle); }
+#now[data-level=good] { border-left-color: var(--good); }
+#now[data-level=warn] { border-left-color: var(--warn); }
+#now[data-level=bad] { border-left-color: var(--bad); }
+.icon { flex: none; width: 1.5rem; height: 1.5rem; margin-top: 3px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tiles > div { padding: 12px; }
+.tiles b { display: flex; align-items: center; gap: 6px; font-size: 1.05rem; margin: 2px 0; overflow-wrap: anywhere; }
+.tiles .icon { width: 1.1rem; height: 1.1rem; margin: 0; }
+.head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.figures { display: flex; gap: 28px; margin: 4px 0 12px; }
+.figures strong { display: block; white-space: nowrap; font-size: 1.9rem; line-height: 1.15; font-weight: 600; }
+button, .button, input { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 9px 13px; min-height: 44px; }
+button, .button { cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+button:hover, .button:hover { border-color: var(--muted); }
+button[aria-pressed=true] { background: var(--text); color: var(--surface); border-color: var(--text); }
+.primary { background: #1b64be; border-color: #1b64be; color: #fff; font-weight: 600; }
+:focus-visible { outline: 3px solid var(--series); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#metres { width: 7.5rem; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+li:first-child { border-top: 0; }
+li > div { min-width: 0; overflow-wrap: anywhere; }
+li small { display: block; }
+#events li { justify-content: flex-start; padding: 7px 0; }
+#events time { flex: none; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; margin-top: 12px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px 7px 0; border-top: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: .9rem; border-top: 0; }
+.scroll { max-height: 280px; overflow: auto; }
+details { margin-top: 8px; } summary { cursor: pointer; padding: 6px 0; }
+#chart { position: relative; } #chart svg { display: block; width: 100%; touch-action: pan-y; }
+#chart text { fill: var(--muted); font-size: 12px; } #chart .name { fill: var(--text); font-size: 13px; }
+#tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--muted);
+  border-radius: 8px; padding: 6px 10px; font-size: .9rem; white-space: nowrap; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 10px 0 0; } dt { color: var(--muted); } dd { margin: 0; }
+[hidden] { display: none !important; }
+@media (max-width: 700px) { .pair { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<main>
+  <section id="now" role="status"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+    <div><h1>Loading…</h1><p></p></div></section>
+
+  <div class="tiles">
+    <div id="t-net"><small>Internet</small><b></b><small></small></div>
+    <div id="t-pi"><small>Ground Pi</small><b></b><small></small></div>
+    <div id="t-cpe"><small>CPE510</small><b></b><small></small></div>
+    <div id="t-drone"><small>Drone</small><b></b><small></small></div>
+  </div>
+
+  <section>
+    <div class="head"><h2 id="link-title">Drone link</h2>
+      <div class="row">
+        <button data-target="drone" aria-pressed="true">Drone</button><button data-target="cpe" aria-pressed="false">CPE510</button>
+        <button data-span="live" aria-pressed="true">15 minutes</button><button data-span="day" aria-pressed="false">24 hours</button>
+      </div></div>
+    <div class="figures"><div><strong id="delay">–</strong><small>Delay</small></div>
+      <div><strong id="loss">–</strong><small>Lost replies, last 20 seconds</small></div></div>
+    <div id="chart"></div>
+    <details id="as-table"><summary>Show as a table</summary><div class="scroll"></div></details>
+    <p id="open-page" hidden><a class="button primary" target="_blank" rel="noopener">Open drone page</a></p>
+  </section>
+
+  <section>
+    <h2>Range test</h2>
+    <p class="muted">Hold the drone's Pi at a distance for 20 seconds, then tap the distance to save the result.</p>
+    <form id="mark" class="row" style="margin-top:12px">
+      <button type="button" data-metres="100">100 m</button><button type="button" data-metres="200">200 m</button>
+      <button type="button" data-metres="300">300 m</button><button type="button" data-metres="400">400 m</button>
+      <button type="button" data-metres="500">500 m</button>
+      <input id="metres" type="number" min="0" max="20000" step="1" inputmode="numeric" placeholder="Metres" aria-label="Other distance in metres">
+      <button>Save</button>
+    </form>
+    <p id="mark-note" class="muted" role="status"></p>
+    <div id="marks" class="scroll"></div>
+  </section>
+
+  <div class="pair">
+    <section><h2 id="device-title">Connected devices</h2><ul id="devices"></ul></section>
+    <section><h2>What happened</h2><ul id="events" class="scroll"></ul></section>
+  </div>
+
+  <section>
+    <h2>Ground Pi</h2>
+    <dl id="pi"></dl>
+    <p class="row" style="margin-top:14px"><a class="button" id="pharos" target="_blank" rel="noopener">CPE510 settings</a>
+      <a class="button" href="/logs/range-tests.csv" id="get-marks">Download range tests</a></p>
+    <p class="muted" id="address"></p>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const ICONS = {
+  good: ["--good", "M12 2a10 10 0 100 20 10 10 0 000-20zm-1.6 14.6L6 12.2l1.7-1.7 2.7 2.7 5.9-5.9L18 9z"],
+  warn: ["--warn", "M12 2L1 21h22zM11 9h2v6h-2zm0 7.5h2v2h-2z"],
+  bad: ["--bad", "M12 2a10 10 0 100 20 10 10 0 000-20zm4.9 13.2l-1.7 1.7L12 13.7l-3.2 3.2-1.7-1.7 3.2-3.2-3.2-3.2 1.7-1.7 3.2 3.2 3.2-3.2 1.7 1.7-3.2 3.2z"],
+  idle: ["--idle", "M12 2a10 10 0 100 20 10 10 0 000-20zm0 3a7 7 0 110 14 7 7 0 010-14z"],
+};
+let status = null, points = null, target = "drone", span = "live", missed = 0;
+
+function el(tag, text, attrs = {}) {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+function svg(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function icon(node, level) {
+  const [color, path] = ICONS[level];
+  node.replaceChildren(svg("path", {d: path, fill: `var(${color})`, "fill-rule": "evenodd"}));
+}
+function tile(id, level, value, note) {
+  const [, b, small] = $(id).children, i = svg("svg", {class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true"});
+  icon(i, level);
+  b.replaceChildren(i, value);
+  small.textContent = note;
+}
+const ms = v => v == null ? "–" : v < 10 ? `${v.toFixed(1)} ms` : `${Math.round(v)} ms`;
+const pct = v => v == null ? "–" : `${v}%`;
+function signal(dbm) { return dbm == null ? "" : dbm >= -60 ? "strong signal" : dbm >= -72 ? "fair signal" : "weak signal"; }
+
+function banner(level, title, advice) {
+  $("#now").dataset.level = level;
+  icon($("#now svg"), level);
+  if ($("#now h1").textContent !== title) $("#now h1").textContent = title;
+  if ($("#now p").textContent !== advice) $("#now p").textContent = advice;
+}
+
+function showStatus() {
+  const s = status, net = s.station.internet, pi = s.station.pi;
+  banner(s.level, s.title, s.advice);
+  document.title = s.title + " · Drone link";
+  const netText = {shared: ["good", "Online"], no_internet: ["warn", "No internet"], no_wifi: ["idle", "Offline"],
+                   conflict: ["warn", "Can't share"], off: ["idle", "Sharing off"]};
+  if (net) tile("#t-net", ...netText[net.state], net.state === "conflict" ? "That Wi-Fi uses the CPE's addresses"
+    : net.state === "no_wifi" ? "The drone link still works" : [net.wifi, signal(net.signal)].filter(Boolean).join(", "));
+  else tile("#t-net", "idle", "Checking", "");
+  const powerBad = pi && (pi.power === "low" || pi.power === "hot" || pi.temp >= 80);
+  tile("#t-pi", powerBad ? "warn" : "good", powerBad ? (pi.power === "low" ? "Low power" : "Hot") : "Working", `On for ${s.uptime}`);
+  tile("#t-cpe", s.cpe.up ? "good" : "bad", s.cpe.up ? "Working" : "No answer", s.cpe.cable ? "Cable connected" : "Cable unplugged");
+  const q = {good: ["good", "Good link"], weak: ["warn", "Weak link"], lost: ["bad", "Lost"], absent: ["idle", "Not connected"], unknown: ["idle", "Unknown"]}[s.drone.quality];
+  tile("#t-drone", ...q, s.drone.quality === "lost" ? `Seen ${s.drone.last_seen} ago` : s.drone.ip);
+  const f = s[target], quiet = target === "drone" && s.drone.quality === "absent";
+  $("#delay").textContent = ms(f.ms);
+  $("#loss").textContent = quiet ? "–" : pct(f.loss);
+  $("#open-page").hidden = !s.drone.page;
+  if (s.drone.page) $("#open-page a").href = s.drone.page;
+
+  $("#device-title").textContent = `Connected devices (${s.devices.length})`;
+  if (!$("#devices input")) $("#devices").replaceChildren(...(s.devices.length ? s.devices.map(device)
+    : [el("li", "None yet. Devices appear within about 20 seconds.", {class: "muted"})]));
+  $("#events").replaceChildren(...(s.events.length ? s.events.map(e => {
+    const li = el("li"), t = el("time", (e.clock_ok ? "" : "≈ ") + e.time.slice(11, 16), {title: e.time + (e.clock_ok ? "" : " (clock not set)")});
+    li.append(t, el("div", e.text));
+    return li;
+  }) : [el("li", "Nothing yet.", {class: "muted"})]));
+  $("#marks").replaceChildren(...(s.marks.length ? [table(["Distance", "Lost", "Delay", "Time"], s.marks.map(m =>
+    [`${m.metres} m`, m.loss_pct === "" ? "–" : `${m.loss_pct}%`, m.avg_ms === "" ? "No reply" : ms(+m.avg_ms), m.time.slice(5, 16)]))] : []));
+  $("#get-marks").hidden = !s.marks.length;
+
+  const rows = [];
+  if (pi) {
+    rows.push(["Temperature", `${pi.temp} °C`], ["Processor", `${pi.cpu}% busy`], ["Memory", `${pi.memory}% used`], ["Free storage", `${pi.disk_free_gb} GB`],
+      ["Power", {low: "Too low. Use the official 5 V 5 A supply.", hot: "Slowed down to cool off", was_low: "Fine now, but it dropped too low earlier", ok: "Good", unknown: "Unknown"}[pi.power]],
+      ["Traffic through the Pi", `${s.station.traffic.down} Mbps down, ${s.station.traffic.up} Mbps up`]);
+  }
+  rows.push(["Clock", s.clock_ok ? "Correct" : "Not set. Times may be wrong until the Pi gets internet."]);
+  $("#pi").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  $("#pharos").href = `https://${s.cpe.ip}`;
+  $("#address").textContent = `This page: ${s.address} or http://192.168.0.10, from any device on this Wi-Fi.`;
+}
+
+function device(d) {
+  const li = el("li"), info = el("div"), b = el("button", "Rename", {"aria-label": `Rename ${d.name}`});
+  info.append(el("span", d.name + (d.you ? " (this device)" : "")), el("small", [d.ip, d.kind !== d.name && d.kind].filter(Boolean).join(" · ")));
+  b.onclick = () => {
+    const form = el("form", null, {class: "row"}), input = el("input", null, {maxlength: 40, "aria-label": "Device name"});
+    input.value = d.name;
+    const close = () => { li.remove(); showStatus(); };
+    const cancel = el("button", "Cancel", {type: "button"});
+    cancel.onclick = close;
+    form.append(input, el("button", "Save"), cancel);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (await post("/api/name", {mac: d.mac, name: input.value})) { li.remove(); await refresh(); }
+      else input.setCustomValidity("Couldn't save. Try again."), input.reportValidity(), input.setCustomValidity("");
+    };
+    li.replaceChildren(form);
+    input.select();
+  };
+  li.append(info, b);
+  return li;
+}
+
+function table(heads, rows) {
+  const t = el("table"), h = el("tr"), body = el("tbody"), head = el("thead");
+  h.append(...heads.map(x => el("th", x, {scope: "col"})));
+  head.append(h);
+  body.append(...rows.map(r => { const tr = el("tr"); tr.append(...r.map(c => el("td", c))); return tr; }));
+  t.append(head, body);
+  return t;
+}
+
+const ago = age => age < 5 ? "Now" : age < 120 ? `${age} seconds ago` : age < 7200 ? `${Math.round(age / 60)} minutes ago` : `${Math.round(age / 3600)} hours ago`;
+
+function draw() {
+  const box = $("#chart"), data = points?.points ?? [], heard = data.some(p => p.ms != null);
+  $("#link-title").textContent = target === "drone" ? "Drone link" : "CPE510 cable link";
+  $("#as-table").hidden = !heard;
+  if (!heard) {
+    box.replaceChildren(el("p", target === "drone" ? `No replies from the drone ${span === "live" ? "in the last 15 minutes" : "today"}. The graph starts when it connects.`
+      : "No replies recorded yet.", {class: "muted"}));
+    return;
+  }
+  const W = Math.max(280, box.clientWidth), L = 46, R = 8, A = 24, H1 = 120, B = A + H1 + 40, H2 = 56, H = B + H2 + 24;
+  const x = age => L + (W - L - R) * (1 - age / points.span);
+  const peak = Math.max(...data.map(p => p.ms ?? 0));
+  const top = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(v => v >= peak) ?? Math.ceil(peak / 1000) * 1000;
+  const y = v => A + H1 * (1 - v / top), z = v => B + H2 * (1 - v / 100);
+  const s = svg("svg", {viewBox: `0 0 ${W} ${H}`, height: H, tabindex: 0, role: "img",
+    "aria-label": "Delay and lost replies over time. Use the arrow keys to read values, or open the table below."});
+  s.append(svg("text", {x: 0, y: 13, class: "name"}, "Delay (ms)"), svg("text", {x: 0, y: B - 11, class: "name"}, "Lost replies (%)"));
+  for (const [at, label] of [[y(0), 0], [y(top / 2), top / 2], [y(top), top], [z(0), 0], [z(100), 100]])
+    s.append(svg("line", {x1: L, x2: W - R, y1: at, y2: at, stroke: "var(--line)"}), svg("text", {x: L - 8, y: at + 4, "text-anchor": "end"}, label));
+  for (const [f, label] of span === "live" ? [[1, "15 min ago"], [2 / 3, "10"], [1 / 3, "5"], [0, "now"]] : [[1, "24 h ago"], [.75, "18"], [.5, "12"], [.25, "6"], [0, "now"]])
+    s.append(svg("text", {x: x(f * points.span), y: H - 5, "text-anchor": f === 1 ? "start" : f === 0 ? "end" : "middle"}, label));
+  let run = [];
+  const flush = () => {
+    if (run.length > 1) {
+      const path = run.map((p, i) => `${i ? "L" : "M"}${x(p.age).toFixed(1)},${y(p.ms).toFixed(1)}`).join("");
+      s.append(svg("path", {d: `${path}L${x(run.at(-1).age)},${y(0)}L${x(run[0].age)},${y(0)}Z`, fill: "var(--wash)"}),
+        svg("path", {d: path, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
+    } else if (run.length) s.append(svg("circle", {cx: x(run[0].age), cy: y(run[0].ms), r: 2, fill: "var(--series)"}));
+    run = [];
+  };
+  let last = null;
+  for (const p of data) {
+    if (p.ms == null || last && last.age - p.age > points.step * 2.5) flush();
+    if (p.ms != null) run.push(p);
+    last = p;
+  }
+  flush();
+  const slot = (W - L - R) * points.step / points.span, wide = Math.max(1, Math.min(24, slot - (slot > 5 ? 2 : .5)));
+  for (const p of data) if (p.loss) s.append(svg("rect", {x: x(p.age) - wide, y: z(p.loss), width: wide, height: Math.max(1, z(0) - z(p.loss)), fill: "var(--series)"}));
+  const hair = svg("line", {y1: A, y2: z(0), stroke: "var(--muted)", visibility: "hidden"});
+  const dot = svg("circle", {r: 5, fill: "var(--series)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden"});
+  s.append(hair, dot);
+  const tip = el("div", null, {id: "tip", hidden: ""});
+  let at = data.length - 1;
+  const show = i => {
+    at = Math.max(0, Math.min(data.length - 1, i));
+    const p = data[at], px = x(p.age);
+    hair.setAttribute("x1", px); hair.setAttribute("x2", px); hair.setAttribute("visibility", "visible");
+    dot.setAttribute("visibility", p.ms == null ? "hidden" : "visible");
+    if (p.ms != null) { dot.setAttribute("cx", px); dot.setAttribute("cy", y(p.ms)); }
+    tip.replaceChildren(el("strong", p.ms == null ? "No reply" : ms(p.ms)), el("div", `${p.loss}% lost`), el("small", ago(p.age)));
+    tip.hidden = false;
+    tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, px < W / 2 ? px + 12 : px - tip.offsetWidth - 12)) + "px";
+  };
+  const hide = () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
+  s.onpointermove = s.onpointerdown = e => {
+    const age = (1 - (e.clientX - s.getBoundingClientRect().left - L) / (W - L - R)) * points.span;
+    show(data.reduce((best, p, i) => Math.abs(p.age - age) < Math.abs(data[best].age - age) ? i : best, 0));
+  };
+  s.onpointerleave = s.onblur = hide;
+  s.onkeydown = e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); show(at + d); } };
+  box.replaceChildren(s, tip);
+  if ($("#as-table").open) fillTable();
+}
+function fillTable() {
+  $("#as-table div").replaceChildren(table(["When", "Delay", "Lost"], [...(points?.points ?? [])].reverse().map(p => [ago(p.age), p.ms == null ? "No reply" : ms(p.ms), pct(p.loss)])));
+}
+
+async function get(url) {
+  const r = await fetch(url, {signal: AbortSignal.timeout(5000), cache: "no-store"});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function post(url, body) {
+  try {
+    return (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "X-CPE": "1"}, body: JSON.stringify(body), signal: AbortSignal.timeout(5000)})).ok;
+  } catch { return false; }
+}
+async function refresh() {
+  try {
+    status = await get("/api/status");
+    missed = 0;
+    showStatus();
+  } catch (e) {
+    if (++missed >= 2) banner("bad", "This page lost the ground Pi", "Check that you're still on the drone Wi-Fi and the Pi is on. It will reconnect by itself.");
+  }
+}
+async function refreshChart(force) {
+  const key = target + span;
+  try {
+    const found = await get(`/api/history?target=${target}&span=${span}`);
+    if (key === target + span) { points = found; if (force || !$("#tip") || $("#tip").hidden) draw(); }
+  } catch { /* the banner already reports a lost connection */ }
+}
+function loop(job, wait) {
+  const step = async () => { if (!document.hidden) await job(); setTimeout(step, wait); };
+  step();
+}
+for (const kind of ["target", "span"]) for (const b of document.querySelectorAll(`[data-${kind}]`)) b.onclick = () => {
+  if (kind === "target") target = b.dataset.target; else span = b.dataset.span;
+  for (const o of document.querySelectorAll(`[data-${kind}]`)) o.setAttribute("aria-pressed", o === b);
+  if (status) showStatus();
+  refreshChart(true);
+};
+async function save(metres) {
+  const ok = await post("/api/mark", {metres});
+  $("#mark-note").textContent = ok ? `Saved ${metres} m.` : "Couldn't save. Wait a second and try again.";
+  if (ok) refresh();
+}
+for (const b of document.querySelectorAll("[data-metres]")) b.onclick = () => save(+b.dataset.metres);
+$("#mark").onsubmit = e => { e.preventDefault(); if ($("#metres").value !== "") { save(+$("#metres").value); $("#metres").value = ""; } else $("#metres").focus(); };
+$("#as-table").ontoggle = () => { if ($("#as-table").open) fillTable(); };
+let width = 0;
+new ResizeObserver(([e]) => { if (points && Math.abs(e.contentRect.width - width) > 1) { width = e.contentRect.width; draw(); } }).observe($("#chart"));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); refreshChart(true); } });
+loop(refresh, 2000);
+loop(() => refreshChart(), 5000);
+</script>
+</body>
+</html>

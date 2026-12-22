@@ -29,7 +29,8 @@ sudo systemctl restart cpe510-share.service
 # Monitor, under the current user. An existing config.json and logs are kept.
 app=$HOME/cpe510
 mkdir -p "$app" "$HOME/.local/bin" "$HOME/.config/systemd/user"
-install -m 755 cpe.py "$app/"
+install -m 755 cpe.py web.py "$app/"
+install -m 644 dashboard.html "$app/"
 [ -e "$app/config.json" ] || install -m 644 config.json "$app/"
 ln -sfn "$app/cpe.py" "$HOME/.local/bin/cpe"
 install -m 644 cpe510.service "$HOME/.config/systemd/user/"
@@ -37,4 +38,14 @@ sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user enable cpe510.service
 systemctl --user restart cpe510.service
+
+# Dashboard on port 80, under the current user.
+unit=$(mktemp)
+trap 'rm -f -- "$unit"' EXIT
+sed -e "s|@USER@|$USER|" -e "s|@UID@|$(id -u)|g" -e "s|@HOME@|$HOME|g" cpe510-web.service > "$unit"
+sudo install -m 644 "$unit" /etc/systemd/system/cpe510-web.service
+sudo systemctl daemon-reload
+sudo systemctl enable cpe510-web.service
+sudo systemctl restart cpe510-web.service
+echo "Dashboard: http://192.168.0.10 from any device on the CPE's network"
 echo "Installed. Run: cpe   (log in again first if the command isn't found)"

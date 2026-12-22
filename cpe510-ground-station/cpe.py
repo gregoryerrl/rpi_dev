@@ -17,6 +17,7 @@ HOME = Path(__file__).resolve().parent
 LOGS = HOME / "logs"
 STATE = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid())) / "cpe510.json"
 DOWN_AFTER = 3  # consecutive missed replies
+HISTORY = 900  # seconds of single pings kept in memory for the dashboard
 FIELDS = ["time", "clock_ok", "uptime_s", "target", "sent", "received", "loss_pct", "avg_ms", "max_ms"]
 
 
@@ -61,16 +62,20 @@ class Link:
         self.up = None  # unknown until the first reply or DOWN_AFTER misses
         self.missed = 0
         self.last_ms = None
+        self.last_seen = None  # uptime of the latest reply
+        self.recent = deque(maxlen=HISTORY)
         self.reset()
 
     def reset(self):
         self.sent, self.times = 0, []
 
-    def add(self, ms):
+    def add(self, ms, at=0):
         """Record one ping. Returns "up" or "down" when the state changes."""
         self.sent += 1
         self.last_ms = ms
+        self.recent.append((at, ms))
         if ms is not None:
+            self.last_seen = at
             self.times.append(ms)
             self.missed = 0
             if self.up is not True:
@@ -134,12 +139,13 @@ def monitor():
                     event("cable to injector " + ("connected" if plugged else "UNPLUGGED"))
                 cable = plugged
             for name, ms in zip(targets, pool.map(lambda ip: ping(ip, interface), targets.values())):
-                change = links[name].add(ms)
+                change = links[name].add(ms, uptime())
                 if change:
                     event(f"{name} {change}")
             temp = STATE.with_suffix(".tmp")
             temp.write_text(json.dumps({"uptime": uptime(), "cable": plugged, "links": {
-                n: {"up": l.up, "ms": l.last_ms} for n, l in links.items()}}))
+                n: {"up": l.up, "ms": l.last_ms, "last_seen": l.last_seen, "recent": list(l.recent)}
+                for n, l in links.items()}}))
             temp.replace(STATE)
             if time.monotonic() >= minute_end:
                 write_minute(links, config["keep_days"])
@@ -166,20 +172,28 @@ def networks(interface):
             for r in rows for a in r.get("addr_info", [])]
 
 
-def internet(config):
-    """One line on the Wi-Fi internet shared with the CPE network."""
-    uplink = config["uplink"]
+def uplink(config):
+    """The Wi-Fi internet shared with the CPE network, as (state, Wi-Fi name, signal in dBm)."""
+    device = config["uplink"]
+    link = subprocess.run(["/usr/sbin/iw", "dev", device, "link"], capture_output=True, text=True).stdout
+    name, signal = re.search(r"SSID: (.*)", link), re.search(r"signal: (-?\d+)", link)
+    name, signal = name[1] if name else None, int(signal[1]) if signal else None
     if subprocess.run(["/usr/bin/systemctl", "is-active", "-q", "cpe510-share"]).returncode:
-        return "not shared (sudo systemctl start cpe510-share)"
-    wifi = networks(uplink)
+        return "off", name, signal
+    wifi = networks(device)
     if not wifi:
-        return "Pi has no Wi-Fi connection to share"
+        return "no_wifi", name, signal
     if any(a.overlaps(b) for a in wifi for b in networks(config["interface"])):
-        return "BLOCKED: this Wi-Fi uses the same 192.168.0.x range as the CPE. Use another Wi-Fi."
-    name = subprocess.run(["/usr/sbin/iw", "dev", uplink, "link"], capture_output=True, text=True).stdout
-    name = re.search(r"SSID: (.*)", name)
-    ms = ping("1.1.1.1", uplink, 2)
-    return f"{'shared' if ms is not None else 'NO INTERNET'} from {name[1] if name else uplink}"
+        return "conflict", name, signal
+    return "no_internet" if ping("1.1.1.1", device, 2) is None else "shared", name, signal
+
+
+def internet(config):
+    state, name, _ = uplink(config)
+    return {"off": "not shared (sudo systemctl start cpe510-share)",
+            "no_wifi": "Pi has no Wi-Fi connection to share",
+            "conflict": "BLOCKED: this Wi-Fi uses the same 192.168.0.x range as the CPE. Use another Wi-Fi.",
+            "no_internet": f"NO INTERNET from {name}", "shared": f"shared from {name}"}[state]
 
 
 def status():
